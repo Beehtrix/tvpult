@@ -19,10 +19,19 @@ def send_wol(mac: str, broadcasts: tuple[str, ...] = ("255.255.255.255",), repea
     pkt = magic_packet(mac)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sent = 0
+        last_error: OSError | None = None
         for _ in range(repeat):
             for addr in broadcasts:
                 for port in (9, 7):
-                    s.sendto(pkt, (addr, port))
+                    try:
+                        s.sendto(pkt, (addr, port))
+                    except OSError as e:
+                        last_error = e  # an old subnet can be unreachable; try the other addresses
+                        continue
+                    sent += 1
+        if not sent and last_error is not None:
+            raise last_error
 
 
 def subnet_broadcast(host: str) -> str:

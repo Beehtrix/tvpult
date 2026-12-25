@@ -85,11 +85,14 @@ def test_power_on_reports_a_failed_wake_on_lan_send_as_a_device_error(monkeypatc
     with pytest.raises(DeviceError) as e:
         _off_tv().power_on()
     assert e.value.code == "device_failed"
-    assert e.value.localized() == "Living room: [Errno 101] Network is unreachable"
+    expected = f"Living room: {OSError(errno.ENETUNREACH, 'Network is unreachable')}"
+    assert e.value.localized() == expected
 
 
 def test_the_api_answers_a_failed_wake_on_lan_send_as_a_device_error(monkeypatch):
     monkeypatch.setattr("tvpult.devices.send_wol", _fail_send_wol)
+    monkeypatch.setattr(SamsungTv, "online", lambda self: False)
+    monkeypatch.setattr(SamsungTv, "wol_targets", lambda self: ("192.168.1.255", "255.255.255.255"))
     home = Home(
         Config(
             tvs={"living": TvConfig(id="living", name="Living room", host="192.168.1.50", mac=MAC, wake_on_lan=True)}
@@ -112,6 +115,8 @@ def test_the_cli_prints_a_failed_wake_on_lan_send_as_an_error(capsys, monkeypatc
     )
     use_lang("en")
     monkeypatch.setattr(SamsungTv, "online", lambda self: False)
+    monkeypatch.setattr(SamsungTv, "wol_targets", lambda self: ("192.168.1.255", "255.255.255.255"))
     monkeypatch.setattr("tvpult.devices.send_wol", _fail_send_wol)
     assert cli.main(["on", "living"]) == 1
-    assert "Error: Living room: [Errno 101] Network is unreachable" in capsys.readouterr().err
+    expected = f"Error: Living room: {OSError(errno.ENETUNREACH, 'Network is unreachable')}"
+    assert expected in capsys.readouterr().err

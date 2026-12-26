@@ -1,6 +1,7 @@
 """#119: Wake-on-LAN tries every broadcast address and reports a total failure as a device error."""
 
 import errno
+import logging
 
 import pytest
 
@@ -47,7 +48,8 @@ def _fake_socket(monkeypatch, fake):
     return fake
 
 
-def test_send_wol_keeps_going_after_an_unreachable_broadcast_address(monkeypatch):
+def test_send_wol_keeps_going_after_an_unreachable_broadcast_address(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger="tvpult.wol")
     fake = _fake_socket(monkeypatch, _FakeSocket(fail_for={"192.168.1.255"}))
     wol.send_wol(MAC, BROADCASTS, repeat=1)
     # The old TV subnet failed, but the laptop's subnet and the generic broadcast still got every packet.
@@ -58,6 +60,8 @@ def test_send_wol_keeps_going_after_an_unreachable_broadcast_address(monkeypatch
         ("255.255.255.255", 7),
     ]
     assert len(fake.calls) == 2 * len(BROADCASTS)
+    # a partial failure has to leave a trace: this is the only evidence a "the TV won't wake up" report can quote
+    assert "Wake-on-LAN send to 192.168.1.255:9 failed" in caplog.text
 
 
 def test_send_wol_raises_the_last_error_when_no_packet_was_sent(monkeypatch):
